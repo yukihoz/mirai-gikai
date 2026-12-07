@@ -6,7 +6,7 @@ export function Hero() {
   return (
     <div className="relative w-full h-[40vh] min-h-[200px] md:h-[35vh]">
       <Image
-        src="/img/cover2.png"
+        src="/img/cover2.webp"
         alt={env.assemblyName}
         fill
         priority

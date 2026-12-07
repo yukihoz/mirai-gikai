@@ -14,7 +14,7 @@ export function BillDisclaimer() {
         </h3>
         <div className="flex items-start gap-4">
           <Image
-            src="/img/hozumi-profile.png"
+            src="/img/hozumi-profile.webp"
             alt="ほづみゆうき"
             width={96}
             height={96}
