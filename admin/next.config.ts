@@ -15,6 +15,8 @@ const nextConfig: NextConfig = {
     root: "../",
   },
   images: {
+    // web と同じく Vercel の画像最適化の上限（402）を避けるため、元画像をそのまま配信する
+    unoptimized: true,
     remotePatterns: [
       {
         protocol: "https",

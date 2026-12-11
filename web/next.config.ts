@@ -22,6 +22,10 @@ const nextConfig: NextConfig = {
     root: "../",
   },
   images: {
+    // Vercel の画像最適化は Hobby プランの上限を超えると 402
+    // (OPTIMIZED_IMAGE_REQUEST_PAYMENT_REQUIRED) を返し、画像が表示されなくなる。
+    // 資料画像は報告資料が増えるたびに増えるため、最適化を使わず元画像をそのまま配信する。
+    unoptimized: true,
     remotePatterns: [
       {
         protocol: "https",
