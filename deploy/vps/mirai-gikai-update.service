@@ -1,0 +1,8 @@
+[Unit]
+Description=Update mirai-gikai containers
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/mirai-gikai/update.sh

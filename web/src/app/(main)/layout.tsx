@@ -15,7 +15,8 @@ export default function MainGroupLayout({
 }>) {
   return (
     <>
-      <SpeedInsights />
+      {/* 計測スクリプトは Vercel 上でしか配信されないため、他の環境では出さない */}
+      {process.env.VERCEL && <SpeedInsights />}
       <GoogleAnalytics gaId={env.analytics.gaTrackingId ?? ""} />
       <RubyfulInitializer />
       <AuthGate />

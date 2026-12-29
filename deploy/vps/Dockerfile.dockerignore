@@ -1,0 +1,23 @@
+# deploy/vps/Dockerfile 専用。リポジトリ直下の .dockerignore（worker 用）と同じく、
+# すべて除外してから必要なものだけを戻す。
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!web
+!admin
+!packages
+!worker/package.json
+
+**/node_modules
+**/.next
+**/.turbo
+**/.vercel
+**/dist
+**/coverage
+**/*.log
+**/.env
+**/.env.*
+**/*.env
+**/*-key.json
+**/*.local.json
