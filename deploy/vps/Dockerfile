@@ -11,6 +11,7 @@ WORKDIR /app
 
 ARG APP
 COPY . .
+ENV SKIP_INSTALL_SIMPLE_GIT_HOOKS=1
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm-store \
   pnpm config set store-dir /pnpm-store && \
   pnpm install --frozen-lockfile --filter "${APP}..."

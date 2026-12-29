@@ -8,6 +8,8 @@
 !admin
 !packages
 !worker/package.json
+# next build の型チェックがテストの共通ファイルを参照する（完成イメージには入らない）
+!tests
 
 **/node_modules
 **/.next
