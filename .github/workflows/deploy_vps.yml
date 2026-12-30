@@ -1,0 +1,118 @@
+name: Build VPS Images
+
+# main の DBマイグレーションが成功したあとに web / admin のイメージを作り、
+# 起動を確かめてから GHCR に置く。VPS 側は deploy/vps/update.sh が新しい
+# イメージを取りに来るため、GitHub に VPS へ入る鍵を置く必要がない。
+#
+# 本家の deploy.yml と衝突しないよう、別ファイルにしている。
+on:
+  workflow_run:
+    workflows: ["Migrate DB then Deploy"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+  # 構成を変えたPRでは、公開せずにビルドと起動だけを確かめる
+  pull_request:
+    paths:
+      - "deploy/vps/**"
+      - ".github/workflows/deploy_vps.yml"
+      - "web/next.config.ts"
+      - "admin/next.config.ts"
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: vps-images-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    # 公開はリポジトリ変数 VPS_DEPLOY_ENABLED を true にするまで行わない
+    if: >-
+      github.event_name == 'pull_request' ||
+      (vars.VPS_DEPLOY_ENABLED == 'true' &&
+        (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - app: web
+            health_path: /faq
+          - app: admin
+            health_path: /login
+    env:
+      APP: ${{ matrix.app }}
+      REF_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      PUBLISH: ${{ github.event_name != 'pull_request' }}
+      # production タグ（VPS が追いかけるタグ）は main のビルドだけに付ける
+      IS_PRODUCTION: ${{ github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}
+      IMAGE: ghcr.io/${{ github.repository_owner }}/mirai-gikai-${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.REF_SHA }}
+
+      # ここで渡すのはブラウザに配られる公開値だけ。秘密の値は VPS の env ファイルに置く。
+      - name: Build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          NEXT_PUBLIC_WEB_URL: ${{ vars.NEXT_PUBLIC_WEB_URL }}
+          NEXT_PUBLIC_SITE_TITLE: ${{ vars.NEXT_PUBLIC_SITE_TITLE }}
+          NEXT_PUBLIC_SITE_SHORT_NAME: ${{ vars.NEXT_PUBLIC_SITE_SHORT_NAME }}
+          NEXT_PUBLIC_ASSEMBLY_NAME: ${{ vars.NEXT_PUBLIC_ASSEMBLY_NAME }}
+          NEXT_PUBLIC_TEAM_NAME: ${{ vars.NEXT_PUBLIC_TEAM_NAME }}
+          NEXT_PUBLIC_GA_TRACKING_ID: ${{ vars.NEXT_PUBLIC_GA_TRACKING_ID }}
+        run: |
+          for name in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY NEXT_PUBLIC_WEB_URL; do
+            [ -n "${!name}" ] && continue
+            if [ "$PUBLISH" = "true" ]; then
+              echo "::error::リポジトリ変数 $name が設定されていません"
+              exit 1
+            fi
+            export "$name=https://dummy.invalid"
+          done
+          args=()
+          for name in $(compgen -e | grep '^NEXT_PUBLIC_'); do args+=(--build-arg "$name"); done
+          docker buildx build --load --provenance=false \
+            -f deploy/vps/Dockerfile \
+            --build-arg "APP=$APP" "${args[@]}" \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=$REF_SHA" \
+            -t candidate .
+
+      - name: Smoke test
+        env:
+          HEALTH_PATH: ${{ matrix.health_path }}
+        run: |
+          docker run -d --name smoke -p 127.0.0.1:3000:3000 \
+            --memory 1g --cap-drop ALL --security-opt no-new-privileges:true \
+            -e SUPABASE_URL=https://dummy.invalid -e SUPABASE_SECRET_KEY=dummy \
+            -e REVALIDATE_SECRET=dummy candidate
+          for _ in $(seq 1 30); do
+            if curl -fsS -m 5 -o /dev/null "http://127.0.0.1:3000$HEALTH_PATH"; then
+              docker stats --no-stream --format '{{.MemUsage}}' smoke
+              docker image ls candidate --format '{{.Size}}'
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs smoke
+          exit 1
+
+      - name: Push to GHCR
+        if: env.PUBLISH == 'true'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image=$(printf '%s' "$IMAGE" | tr '[:upper:]' '[:lower:]')
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag candidate "$image:$REF_SHA"
+          docker push "$image:$REF_SHA"
+          if [ "$IS_PRODUCTION" = "true" ]; then
+            docker tag candidate "$image:production"
+            docker push "$image:production"
+          fi
