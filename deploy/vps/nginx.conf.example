@@ -1,0 +1,112 @@
+# 既存の Nginx の http ブロックに足す設定例。
+# WEB_HOST / ADMIN_HOST / CERT_NAME / BIND_ADDRESS を実際の値に置き換える。
+# 反映前に必ず `nginx -t` で確認する（同じ Nginx の他サイトも止まるため）。
+#
+# Cloudflare のIP範囲は https://www.cloudflare.com/ips-v4 の一覧。
+
+geo $realip_remote_addr $from_cloudflare {
+    default 0;
+    173.245.48.0/20 1;
+    103.21.244.0/22 1;
+    103.22.200.0/22 1;
+    103.31.4.0/22 1;
+    141.101.64.0/18 1;
+    108.162.192.0/18 1;
+    190.93.240.0/20 1;
+    188.114.96.0/20 1;
+    197.234.240.0/22 1;
+    198.41.128.0/17 1;
+    162.158.0.0/15 1;
+    104.16.0.0/13 1;
+    104.24.0.0/14 1;
+    172.64.0.0/13 1;
+    131.0.72.0/22 1;
+}
+
+server {
+    listen 443 ssl;
+    server_name WEB_HOST;
+    ssl_certificate     /etc/letsencrypt/live/CERT_NAME/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/CERT_NAME/privkey.pem;
+
+    # Cloudflare を通らないアクセスは受けない
+    if ($from_cloudflare = 0) { return 444; }
+
+    # 訪問者の実IPを取り出す（IP単位のレート制限で使う）
+    set_real_ip_from 173.245.48.0/20;
+    set_real_ip_from 103.21.244.0/22;
+    set_real_ip_from 103.22.200.0/22;
+    set_real_ip_from 103.31.4.0/22;
+    set_real_ip_from 141.101.64.0/18;
+    set_real_ip_from 108.162.192.0/18;
+    set_real_ip_from 190.93.240.0/20;
+    set_real_ip_from 188.114.96.0/20;
+    set_real_ip_from 197.234.240.0/22;
+    set_real_ip_from 198.41.128.0/17;
+    set_real_ip_from 162.158.0.0/15;
+    set_real_ip_from 104.16.0.0/13;
+    set_real_ip_from 104.24.0.0/14;
+    set_real_ip_from 172.64.0.0/13;
+    set_real_ip_from 131.0.72.0/22;
+    real_ip_header CF-Connecting-IP;
+
+    client_max_body_size 20m;
+
+    location / {
+        proxy_pass http://BIND_ADDRESS:8010;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        # アプリはこれらを信用するので、追記ではなく必ず上書きする
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Real-IP $remote_addr;
+        # AIチャットの返答を少しずつ流すため、ためずに渡す
+        proxy_buffering off;
+        proxy_read_timeout 300s;
+    }
+}
+
+server {
+    listen 443 ssl;
+    server_name ADMIN_HOST;
+    ssl_certificate     /etc/letsencrypt/live/CERT_NAME/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/CERT_NAME/privkey.pem;
+
+    # Cloudflare を通らないアクセスは受けない
+    if ($from_cloudflare = 0) { return 444; }
+
+    # 訪問者の実IPを取り出す（IP単位のレート制限で使う）
+    set_real_ip_from 173.245.48.0/20;
+    set_real_ip_from 103.21.244.0/22;
+    set_real_ip_from 103.22.200.0/22;
+    set_real_ip_from 103.31.4.0/22;
+    set_real_ip_from 141.101.64.0/18;
+    set_real_ip_from 108.162.192.0/18;
+    set_real_ip_from 190.93.240.0/20;
+    set_real_ip_from 188.114.96.0/20;
+    set_real_ip_from 197.234.240.0/22;
+    set_real_ip_from 198.41.128.0/17;
+    set_real_ip_from 162.158.0.0/15;
+    set_real_ip_from 104.16.0.0/13;
+    set_real_ip_from 104.24.0.0/14;
+    set_real_ip_from 172.64.0.0/13;
+    set_real_ip_from 131.0.72.0/22;
+    real_ip_header CF-Connecting-IP;
+
+    client_max_body_size 20m;
+
+    location / {
+        proxy_pass http://BIND_ADDRESS:8011;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        # アプリはこれらを信用するので、追記ではなく必ず上書きする
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Real-IP $remote_addr;
+        # AIチャットの返答を少しずつ流すため、ためずに渡す
+        proxy_buffering off;
+        proxy_read_timeout 300s;
+    }
+}

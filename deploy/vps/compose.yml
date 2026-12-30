@@ -1,0 +1,42 @@
+# VPS で web / admin を動かす構成。/opt/mirai-gikai に置いて使う。
+# イメージは GitHub Actions（deploy_vps.yml）が作り、VPS では取得だけを行う。
+name: mirai-gikai
+
+x-common: &common
+  restart: unless-stopped
+  mem_limit: 1g
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  web:
+    <<: *common
+    image: ghcr.io/yukihoz/mirai-gikai-web:production
+    env_file: [web.env]
+    # インターネットには開かず、同じサーバーの Nginx からだけ届くアドレスで待ち受ける
+    ports: ["${BIND_ADDRESS:?BIND_ADDRESS を .env に設定してください}:8010:3000"]
+    healthcheck: &healthcheck
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/faq').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+      start_interval: 2s
+
+  admin:
+    <<: *common
+    image: ghcr.io/yukihoz/mirai-gikai-admin:production
+    env_file: [admin.env]
+    environment:
+      # admin が自分自身のAPIを呼ぶときのURL。公開URLだと Cloudflare の
+      # 応答待ち時間の上限で長い処理が切られるため、コンテナ内で完結させる。
+      ADMIN_URL: http://127.0.0.1:3000
+    ports: ["${BIND_ADDRESS:?BIND_ADDRESS を .env に設定してください}:8011:3000"]
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]

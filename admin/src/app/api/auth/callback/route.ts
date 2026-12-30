@@ -2,9 +2,11 @@ import { type NextRequest, NextResponse } from "next/server";
 import { checkAdminPermission } from "@/lib/auth/permissions";
 import { routes } from "@/lib/routes";
 import { createAuthClient } from "@/lib/supabase/auth";
+import { resolveRequestOrigin } from "@/lib/utils/request-origin";
 
 export async function GET(request: NextRequest) {
-  const { searchParams, origin } = new URL(request.url);
+  const { searchParams } = new URL(request.url);
+  const origin = resolveRequestOrigin(request.url, request.headers);
   const code = searchParams.get("code");
 
   if (!code) {

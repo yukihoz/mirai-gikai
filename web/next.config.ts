@@ -3,6 +3,9 @@ import type { NextConfig } from "next";
 const isDev = process.env.NODE_ENV === "development";
 
 const nextConfig: NextConfig = {
+  // Docker で動かすときだけ、必要なファイルをまとめた standalone を出力する
+  // （deploy/vps/Dockerfile が指定する）。Vercel やローカルの出力は変えない。
+  output: process.env.NEXT_OUTPUT_STANDALONE === "1" ? "standalone" : undefined,
   experimental: {
     serverSourceMaps: true,
   },
