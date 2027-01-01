@@ -3,6 +3,11 @@
 # 反映前に必ず `nginx -t` で確認する（同じ Nginx の他サイトも止まるため）。
 #
 # Cloudflare のIP範囲は https://www.cloudflare.com/ips-v4 の一覧。
+#
+# 切り替え前に確認用のホストでも web を開くときは、次を足す（検索結果に出さないため）。
+#   1. この下に:            map $host $mirai_gikai_robots { default ""; TEST_HOST "noindex, nofollow"; }
+#   2. WEB_HOST の server_name（80 と 443 の両方）に TEST_HOST を並べる
+#   3. WEB_HOST の 443 に:  add_header X-Robots-Tag $mirai_gikai_robots always;
 
 geo $realip_remote_addr $from_cloudflare {
     default 0;
@@ -21,6 +26,12 @@ geo $realip_remote_addr $from_cloudflare {
     104.24.0.0/14 1;
     172.64.0.0/13 1;
     131.0.72.0/22 1;
+}
+
+server {
+    listen 80;
+    server_name WEB_HOST ADMIN_HOST;
+    return 301 https://$host$request_uri;
 }
 
 server {
