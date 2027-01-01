@@ -22,6 +22,7 @@ GitHub に VPS の鍵は置かない。イメージに秘密の値は入らな�
 | `mirai-gikai-update.*` | `update.sh` を定期実行する systemd の設定 |
 | `nginx.conf.example` | 既存の Nginx に足す設定例 |
 | `*.env.example` | 秘密の値を置くファイルのひな形 |
+| `push-env.sh` | 手元の本番設定から `web.env` / `admin.env` を作って VPS に置く（値は表示しない） |
 
 ## 初回の設定
 
@@ -35,14 +36,14 @@ Settings → Secrets and variables → Actions → Variables に登録する。
   `NEXT_PUBLIC_TEAM_NAME` / `NEXT_PUBLIC_GA_TRACKING_ID`
 - 最後に `VPS_DEPLOY_ENABLED` を `true` にすると、イメージの公開が始まる
 
-GHCR のパッケージは最初は非公開で作られる。リポジトリと同じく公開にすれば、VPS 側のログインは要らない。
+GHCR のパッケージは公開で作られ、VPS 側のログインは要らない（2026-12-30 に確認）。取得で認証を求められたら、パッケージの公開設定を確かめる。
 
 ### VPS
 
 ```bash
 install -d -m 700 /opt/mirai-gikai
 # compose.yml と update.sh を /opt/mirai-gikai に置く
-# web.env と admin.env をひな形から作り、chmod 600 にする
+# web.env と admin.env は push-env.sh で置く（手で作るときは、ひな形を使い chmod 600 にする）
 echo "BIND_ADDRESS=<Nginx から届くホスト側のアドレス>" > /opt/mirai-gikai/.env
 /opt/mirai-gikai/update.sh
 # mirai-gikai-update.service と .timer を /etc/systemd/system に置く
@@ -50,9 +51,21 @@ systemctl enable --now mirai-gikai-update.timer
 ```
 
 Nginx は `nginx.conf.example` を足し、`nginx -t` が通ってから再読み込みする。
+設定ファイルを1つだけコンテナにマウントしている場合は、別ファイルへの置き換え（`mv` や `sed -i`）ではなく
+`cat 新しい設定 > 元のファイル` で書き込む。置き換えると、コンテナからは古い中身が見え続ける。
 
 管理画面のURLを変えるときは、GitHub の Secret `ADMIN_AUTH_CALLBACK_URL` を
 `https://<管理画面のホスト>/api/auth/callback` に更新する。
+「Googleでログイン」を使うには、Secret の `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` と
+`SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` に本物の値が要る。仮の値のままだと `invalid_client` になり、
+メールアドレスとパスワードでだけ入れる。
+
+### Cloudflare
+
+DNS は A レコードをプロキシ有効で登録する。プロキシなしのアクセスは Nginx が受け付けない。
+
+Cloudflare は、プログラムの既定の User-Agent（Python の `urllib` など）を 403（`error code: 1010`）で
+止めることがある。`/api/revalidate` などをスクリプトから呼ぶときは、User-Agent を付ける。
 
 ## 日常の操作
 
